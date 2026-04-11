@@ -1,0 +1,81 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>WebSocket Chat</title>
+    <style>
+        #chat { border: 1px solid #ccc; height: 300px; overflow-y: scroll; padding: 10px; }
+        #msg { width: 80%; }
+        button { width: 18%; }
+    </style>
+</head>
+<body>
+    <h2>Simple WebSocket Chat</h2>
+    <div id="chat"></div>
+    <input type="text" id="msg" placeholder="Type message...">
+    <button onclick="sendMessage()">Send</button>
+
+    <script>
+        const socket = new WebSocket("ws://localhost:8080/chat");
+            const stompClient = Stomp.over(socket);
+
+            stompClient.connect({}, function (frame) {
+
+                stompClient.subscribe("/topic/messages", function (message) {
+                    console.log(JSON.parse(message.body));
+                });
+
+                stompClient.send("/app/chat", {}, JSON.stringify({
+                    sender: "Mohamed",
+                    content: "Hello",
+                    type: "CHAT"
+                }));
+
+            });
+        // const chatDiv = document.getElementById('chat');
+        // const msgInput = document.getElementById('msg');
+        // const username = prompt("Enter your username:");
+
+        // const socket = new WebSocket("ws://localhost:8080/chat");
+
+        // socket.onopen = () => {
+        //         socket.send(JSON.stringify({
+        //             type: "JOIN",
+        //             sender: username
+        //         }));
+        //     };
+        // socket.onmessage = (event) => {
+        //     console.log("Message from server ", event.data);
+        //     appendMessage(event.data);
+        // };
+        // socket.onclose = () => appendMessage("Disconnected from server.");
+
+        // function appendMessage(message) {
+
+        //         const msgData = JSON.parse(message);
+        //         if(msgData.type === "CHAT"){
+        //             const msgElement = document.createElement('div');
+        //             msgElement.textContent = `${msgData.sender}: ${msgData.content}`;
+        //             chatDiv.appendChild(msgElement);
+        //         } else if(msgData.type === "SYSTEM"){
+        //             const joinElement = document.createElement('div');
+        //             joinElement.textContent = `${msgData.sender} has joined the chat.`;
+        //             chatDiv.appendChild(joinElement);
+        //         }
+        //         chatDiv.scrollTop = chatDiv.scrollHeight;
+        // }
+
+        // function sendMessage() {
+            
+        //     const msg = msgInput.value;
+        //     if (msg) {
+        //         socket.send(JSON.stringify({
+        //             type: "CHAT",
+        //             content: msg
+        //         }));
+        //         msgInput.value = "";
+        //     }
+        // }
+    </script>
+</body>
+</html>
