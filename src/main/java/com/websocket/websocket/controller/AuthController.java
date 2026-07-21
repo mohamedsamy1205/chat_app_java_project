@@ -1,57 +1,89 @@
 package com.websocket.websocket.controller;
 
-import java.util.Map;
+import com.websocket.websocket.dto.*;
+import com.websocket.websocket.service.AuthService;
 
-import org.springframework.beans.factory.annotation.Autowired;
+import jakarta.servlet.http.HttpServletResponse;
+import jakarta.validation.Valid;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+
+import java.time.Duration;
+
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseCookie;
 import org.springframework.http.ResponseEntity;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RestController;
-
-import com.websocket.websocket.model.Users;
-import com.websocket.websocket.repository.UsersRepository;
-
-import org.springframework.web.bind.annotation.CrossOrigin;
-import org.springframework.web.bind.annotation.PostMapping;
-import org.springframework.web.bind.annotation.RequestBody;
-
+import org.springframework.web.bind.annotation.*;
+import org.springframework.web.multipart.MultipartFile;
 
 @RestController
 @RequestMapping("/auth")
-@CrossOrigin(origins = "http://localhost:3000")
+@RequiredArgsConstructor
+@Slf4j
 public class AuthController {
-    @Autowired
-    private UsersRepository usersRepository;
+
+    private final AuthService authService;
+
+    @PostMapping(value = "/register", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    public ResponseEntity<?> register(@Valid @RequestPart("registerRequest") RegisterRequest request,
+            @RequestPart(value = "profileImage", required = false) MultipartFile profileImage,
+            HttpServletResponse response) {
+
+        try {
+            AuthResponse authResponse = authService.register(request, profileImage);
+
+            ResponseCookie cookie = ResponseCookie
+                    .from("refreshToken", authResponse.getRefreshToken())
+                    .httpOnly(true)
+                    .secure(true)
+                    .sameSite("Strict")
+                    .path("/")
+                    .maxAge(Duration.ofDays(180))
+                    .build();
+            response.addHeader(HttpHeaders.SET_COOKIE, cookie.toString());
+            return ResponseEntity.ok().body(authResponse);
+        } catch (Exception e) {
+            log.error("there is an error", e);
+            log.error(e.getMessage());
+            throw new RuntimeException(e);
+        }
+
+    }
 
     @PostMapping("/login")
-    public ResponseEntity<?> login(@RequestBody Map<String, String> payload) {
-        String username = payload.get("username");
-        String password = payload.get("password");
-        if (username == null || username.isEmpty()) {
-            return ResponseEntity.status(400).body("Username is required");
-        }
-        Users user = usersRepository.findByUsername(username);
-        if (user == null || !user.getPassword().equals(password)) {
-            return ResponseEntity.status(401).body("Invalid username or password");
-        }
-        return ResponseEntity.ok(user);
+    public ResponseEntity<AuthResponse> login(@Valid @RequestBody AuthRequest request, HttpServletResponse response) {
+        AuthResponse authResponse = authService.login(request);
+
+        ResponseCookie cookie = ResponseCookie
+                .from("refreshToken", authResponse.getRefreshToken())
+                .httpOnly(true)
+                .secure(false)
+                .sameSite("Lax")
+                .path("/")
+                .maxAge(Duration.ofDays(180))
+                .build();
+        response.addHeader(HttpHeaders.SET_COOKIE, cookie.toString());
+        return ResponseEntity.ok().body(authResponse);
     }
-    
-    @PostMapping("/register")
-    public ResponseEntity<?> register(@RequestBody Map<String, String> payload) {
-        String username = payload.get("username");
-        String password = payload.get("password");
-        String profile = payload.get("profile");
-        if (username == null || username.isEmpty()) {
-            return ResponseEntity.status(400).body("Username is required");
-        }
-        if (profile == null || profile.isEmpty()) {
-            return ResponseEntity.status(400).body("Profile is required");
-        }
-        if (usersRepository.existsByUsername(username)) {
-            return ResponseEntity.status(400).body("Username already exists");
-        }
-        Users user = usersRepository.save(Users.builder().profile(profile).username(username).password(password).build());
-        return login(Map.of("username", user.getUsername(), "password", user.getPassword()));
+
+    @PostMapping("/refresh")
+    public ResponseEntity<TokenRefreshResponse> refresh(
+            @Valid @CookieValue(name = "refreshToken") String refreshToken, HttpServletResponse response) {
+        TokenRefreshResponse refreshResponse = authService.refresh(refreshToken);
+        ResponseCookie cookie = ResponseCookie
+                .from("refreshToken", refreshResponse.getRefreshToken())
+                .httpOnly(true)
+                .secure(false)
+                .sameSite("Lax")
+                .path("/")
+                .maxAge(Duration.ofDays(180))
+                .build();
+        response.addHeader(HttpHeaders.SET_COOKIE, cookie.toString());
+        return ResponseEntity.ok()
+                .header(HttpHeaders.CACHE_CONTROL, "no-store, no-cache, must-revalidate")
+                .header(HttpHeaders.PRAGMA, "no-cache")
+                .header(HttpHeaders.EXPIRES, "0")
+                .body(refreshResponse);
     }
-    
 }

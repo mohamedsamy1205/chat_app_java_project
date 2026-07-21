@@ -1,7 +1,7 @@
-package com.websocket.websocket.model;
+package com.websocket.websocket.domain;
 
 public enum MessageStatus {
     SENT,
     DELIVERED,
-    SEEN
+    READ
 }
